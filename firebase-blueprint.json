@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Conta de jogador com status de banimento, pontos, itens concedidos e personagens desbloqueados.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID do jogador (igual ao ID do documento).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nome público do jogador.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "E-mail do jogador (PII restrita ao dono e desenvolvedores).",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "banned": {
+          "type": "boolean",
+          "description": "Define se o usuário está banido do jogo (apenas desenvolvedores alteram)."
+        },
+        "banReason": {
+          "type": "string",
+          "description": "Motivo do banimento exibido ao jogador bloqueado.",
+          "maxLength": 240
+        },
+        "points": {
+          "type": "integer",
+          "description": "Saldo de pontos do jogador (ajustável por desenvolvedores)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Maior pontuação alcançada em uma partida."
+        },
+        "bestWave": {
+          "type": "integer",
+          "description": "Maior onda alcançada pelo jogador."
+        },
+        "activeCharacter": {
+          "type": "string",
+          "description": "Personagem equipado atualmente pelo jogador.",
+          "enum": ["steve", "Steve", "bow_steve", "bow steve", "Bow steve", "Bow Steve", "Bow_steve", "Bow_Steve", "bom steve", "Bom steve", "Bom Steve", "blaster_steve", "blaster steve", "Blaster steve", "Blaster Steve", "Blaster_steve", "Blaster_Steve", "super_steve", "super steve", "Super steve", "Super Steve", "Super_steve", "Super_Steve", "santa_steve", "santa steve", "Santa steve", "Santa Steve", "Santa_steve", "Santa_Steve", "cannon_steve", "cannon steve", "Cannon steve", "Cannon Steve", "Cannon_steve", "Cannon_Steve", "laser_steve", "laser steve", "Laser steve", "Laser Steve", "Laser_steve", "Laser_Steve", "upgraded_steve", "upgraded steve", "Upgraded steve", "Upgraded Steve", "Upgraded_steve", "Upgraded_Steve", "upgraded_large_steve", "upgraded large steve", "Upgraded large steve", "Upgraded Large Steve", "Upgraded_large_steve", "Upgraded_Large_Steve", "upgraded_super_steve", "upgraded super steve", "Upgraded super steve", "Upgraded Super Steve", "Upgraded_super_steve", "Upgraded_Super_Steve", "upgraded_titan_steve", "upgraded titan steve", "Upgraded titan steve", "Upgraded Titan Steve", "Upgraded_titan_steve", "Upgraded_Titan_Steve", "tank_steve", "tank steve", "Tank steve", "Tank Steve", "Tank_steve", "Tank_Steve", "iron_golem", "iron golem", "Iron golem", "Iron Golem", "Iron_golem", "Iron_Golem", "oioioi", "Oioioi", "large_steve", "large steve", "Large steve", "Large Steve", "Large_steve", "Large_Steve", "ninja_steve", "ninja steve", "Ninja steve", "Ninja Steve", "Ninja_steve", "Ninja_Steve", "golden_steve", "golden steve", "Golden steve", "Golden Steve", "Golden_steve", "Golden_Steve", "commander_steve", "commander steve", "Commander steve", "Commander Steve", "Commander_steve", "Commander_Steve", "titan_steve", "titan steve", "Titan steve", "Titan Steve", "Titan_steve", "Titan_Steve", "alex", "Alex", "knight", "Knight", "gold", "Gold", "nether", "Nether", "zombie_hunter", "Zombie_hunter", "Zombie hunter", "Zombie Hunter", "zombie hunter"],
+          "maxLength": 32
+        },
+        "unlockedCharacters": {
+          "type": "array",
+          "description": "Lista limitada de personagens liberados para o jogador (máx. 26).",
+          "maxLength": 26
+        },
+        "items": {
+          "type": "array",
+          "description": "Lista limitada de itens concedidos ao jogador (máx. 12).",
+          "maxLength": 12
+        },
+        "badges": {
+          "type": "array",
+          "description": "Lista limitada de badges conquistadas pelo jogador (normal_champion, hard_champion, crossover_01_champion, christmas_champion; máx. 10).",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação da conta (imutável)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor da última alteração."
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Indica se o jogador está com o jogo aberto e visível no momento (opcional)."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor do último acesso ou heartbeat do jogador no jogo (opcional)."
+        },
+        "playTimeSeconds": {
+          "type": "integer",
+          "description": "Tempo total acumulado com o jogo aberto e visível, em segundos (opcional)."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "banned",
+        "banReason",
+        "points",
+        "bestScore",
+        "bestWave",
+        "activeCharacter",
+        "unlockedCharacters",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeveloperRole": {
+      "title": "DeveloperRole",
+      "description": "Registro de desenvolvedor autorizado a administrar contas, banimentos, itens, pontos e personagens.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID do desenvolvedor autorizado.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "E-mail do desenvolvedor.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID do desenvolvedor que concedeu o acesso.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Observação opcional sobre o cargo.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação do cargo (imutável)."
+        }
+      },
+      "required": ["uid", "email", "addedBy", "note", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro imutável de ações administrativas executadas por desenvolvedores.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "description": "UID do desenvolvedor que realizou a ação.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "E-mail do desenvolvedor que realizou a ação.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "targetUid": {
+          "type": "string",
+          "description": "UID do jogador afetado pela ação.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "description": "Tipo da ação administrativa.",
+          "enum": [
+            "ban",
+            "unban",
+            "grant_item",
+            "revoke_item",
+            "grant_badge",
+            "revoke_badge",
+            "grant_character",
+            "revoke_character",
+            "adjust_points",
+            "add_developer",
+            "remove_developer"
+          ],
+          "maxLength": 32
+        },
+        "detail": {
+          "type": "string",
+          "description": "Resumo legível da alteração aplicada.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor da ação (imutável)."
+        }
+      },
+      "required": ["actorUid", "actorEmail", "targetUid", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Perfis de jogadores com status de banimento, pontos, itens e personagens."
+    },
+    "/developers/{devId}": {
+      "schema": { "$ref": "#/entities/DeveloperRole" },
+      "description": "Lista de desenvolvedores autorizados para controle de acesso RBAC."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Histórico imutável de banimentos e concessões/remoções de itens, pontos e personagens."
+    }
+  }
+}

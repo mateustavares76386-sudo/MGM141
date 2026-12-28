@@ -1,0 +1,6 @@
+{
+  "name": "Bloco Vivo: Steve vs Zumbis",
+  "description": "Jogo 3D estilo Minecraft de sobrevivência: controle Steve com espada de diamante, arco, barricadas e TNT contra ondas de zumbis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

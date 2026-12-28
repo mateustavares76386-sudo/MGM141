@@ -1,0 +1,733 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'mateustavares76386@gmail.com';
+    }
+
+    // Trusted RBAC lookup (never relies on user-editable fields or custom claims)
+    function isDeveloper() {
+      return isBootstrappedOwner()
+        || (isVerifiedUser()
+            && exists(/databases/$(database)/documents/developers/$(request.auth.uid)));
+    }
+
+    function allowedCharacters() {
+      return [
+        'steve', 'Steve',
+        'bow_steve', 'bow steve', 'Bow steve', 'Bow Steve', 'Bow_steve', 'Bow_Steve', 'bom steve', 'Bom steve', 'Bom Steve',
+        'large_steve', 'large steve', 'Large steve', 'Large Steve', 'Large_steve', 'Large_Steve',
+        'ninja_steve', 'ninja steve', 'Ninja steve', 'Ninja Steve', 'Ninja_steve', 'Ninja_Steve',
+        'blaster_steve', 'blaster steve', 'Blaster steve', 'Blaster Steve', 'Blaster_steve', 'Blaster_Steve',
+        'super_steve', 'super steve', 'Super steve', 'Super Steve', 'Super_steve', 'Super_Steve',
+        'santa_steve', 'santa steve', 'Santa steve', 'Santa Steve', 'Santa_steve', 'Santa_Steve',
+        'cannon_steve', 'cannon steve', 'Cannon steve', 'Cannon Steve', 'Cannon_steve', 'Cannon_Steve',
+        'laser_steve', 'laser steve', 'Laser steve', 'Laser Steve', 'Laser_steve', 'Laser_Steve',
+        'golden_steve', 'golden steve', 'Golden steve', 'Golden Steve', 'Golden_steve', 'Golden_Steve',
+        'commander_steve', 'commander steve', 'Commander steve', 'Commander Steve', 'Commander_steve', 'Commander_Steve',
+        'titan_steve', 'titan steve', 'Titan steve', 'Titan Steve', 'Titan_steve', 'Titan_Steve',
+        'upgraded_steve', 'upgraded steve', 'Upgraded steve', 'Upgraded Steve', 'Upgraded_steve', 'Upgraded_Steve',
+        'upgraded_large_steve', 'upgraded large steve', 'Upgraded large steve', 'Upgraded Large Steve', 'Upgraded_large_steve', 'Upgraded_Large_Steve',
+        'upgraded_super_steve', 'upgraded super steve', 'Upgraded super steve', 'Upgraded Super Steve', 'Upgraded_super_steve', 'Upgraded_Super_Steve',
+        'upgraded_titan_steve', 'upgraded titan steve', 'Upgraded titan steve', 'Upgraded Titan Steve', 'Upgraded_titan_steve', 'Upgraded_Titan_Steve',
+        'tank_steve', 'tank steve', 'Tank steve', 'Tank Steve', 'Tank_steve', 'Tank_Steve',
+        'iron_golem', 'iron golem', 'Iron golem', 'Iron Golem', 'Iron_golem', 'Iron_Golem',
+        'oioioi', 'Oioioi',
+        'alex', 'Alex',
+        'knight', 'Knight',
+        'gold', 'Gold',
+        'nether', 'Nether',
+        'zombie_hunter', 'Zombie_hunter', 'Zombie hunter', 'Zombie Hunter', 'zombie hunter'
+      ];
+    }
+
+    function allowedItems() {
+      return [
+        'diamond_sword',
+        'netherite_sword',
+        'golden_sword',
+        'emerald_sword',
+        'flame_blade',
+        'vitality_charm',
+        'swift_boots',
+        'iron_crest',
+        'Golden_bar', 'golden_bar', 'Golden Bar', 'golden bar'
+      ];
+    }
+
+    function allowedBadges() {
+      return ['normal_champion', 'hard_champion', 'crossover_01_champion', 'christmas_champion'];
+    }
+
+    function allowedAuditActions() {
+      return [
+        'ban',
+        'unban',
+        'grant_item',
+        'revoke_item',
+        'grant_badge',
+        'revoke_badge',
+        'grant_character',
+        'revoke_character',
+        'adjust_points',
+        'add_developer',
+        'remove_developer'
+      ];
+    }
+
+    function hasGoldenBarItem() {
+      return 'items' in resource.data
+        && resource.data.items is list
+        && resource.data.items.hasAny(['Golden_bar', 'golden_bar', 'Golden Bar', 'golden bar']);
+    }
+
+    function hasBadge(badgeId) {
+      return 'badges' in resource.data
+        && resource.data.badges is list
+        && badgeId in resource.data.badges;
+    }
+
+    function legacyRemovedSantaSword(prevItems, nextItems) {
+      return prevItems is list
+        && nextItems is list
+        && prevItems.hasAny(['Santa_sword', 'santa_sword', 'Santa Sword', 'santa sword'])
+        && prevItems.removeAll(['Santa_sword', 'santa_sword', 'Santa Sword', 'santa sword']) == nextItems;
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserAccount(data, userId, checkChars) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'banned',
+          'banReason',
+          'points',
+          'bestScore',
+          'bestWave',
+          'activeCharacter',
+          'unlockedCharacters',
+          'items',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'banned',
+          'banReason',
+          'points',
+          'bestScore',
+          'bestWave',
+          'activeCharacter',
+          'unlockedCharacters',
+          'items',
+          'badges',
+          'isOnline',
+          'lastSeenAt',
+          'playTimeSeconds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.banned is bool
+        && data.banReason is string
+        && data.banReason.size() <= 240
+        && data.points is number
+        && data.points >= 0
+        && data.points <= 100000000
+        && data.bestScore is number
+        && data.bestScore >= 0
+        && data.bestScore <= 100000000
+        && data.bestWave is number
+        && data.bestWave >= 1
+        && data.bestWave <= 9999
+        && data.activeCharacter is string
+        && data.activeCharacter.size() >= 1
+        && data.activeCharacter.size() <= 32
+        && data.unlockedCharacters is list
+        && data.unlockedCharacters.size() >= 1
+        && data.unlockedCharacters.size() <= 26
+        && (!checkChars || data.unlockedCharacters.hasOnly(allowedCharacters()))
+        && data.activeCharacter in data.unlockedCharacters
+        && data.items is list
+        && data.items.size() <= 12
+        && (data.items.size() == 0 || data.items.hasOnly(allowedItems()))
+        && (!('badges' in data) || (
+          data.badges is list
+          && data.badges.size() <= 10
+          && (data.badges.size() == 0 || data.badges.hasOnly(allowedBadges()))
+        ))
+        && (!('isOnline' in data) || data.isOnline is bool)
+        && (!('lastSeenAt' in data) || data.lastSeenAt == null || data.lastSeenAt is timestamp)
+        && (!('playTimeSeconds' in data) || (
+          data.playTimeSeconds is number
+          && data.playTimeSeconds >= 0
+          && data.playTimeSeconds <= 100000000
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSelfRegistration(data, userId) {
+      return isValidUserAccount(data, userId, true)
+        && data.uid == request.auth.uid
+        && (!(request.auth.token.email is string) || data.email.lower() == request.auth.token.email.lower())
+        && data.banned == false
+        && data.banReason == ''
+        && data.points == 0
+        && data.bestScore == 0
+        && data.bestWave == 1
+        && data.activeCharacter == 'steve'
+        && data.unlockedCharacters.size() == 1
+        && data.unlockedCharacters[0] == 'steve'
+        && data.items.size() == 1
+        && data.items[0] == 'diamond_sword'
+        && 'badges' in data
+        && data.badges is list
+        && data.badges.size() == 0
+        && (!('playTimeSeconds' in data) || data.playTimeSeconds == 0)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDeveloperRole(data, devId) {
+      return data.keys().hasAll(['uid', 'email', 'addedBy', 'note', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'addedBy', 'note', 'createdAt'])
+        && data.uid is string
+        && data.uid == devId
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.addedBy is string
+        && data.addedBy == request.auth.uid
+        && isValidId(data.addedBy)
+        && data.note is string
+        && data.note.size() <= 160
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorUid',
+          'actorEmail',
+          'targetUid',
+          'action',
+          'detail',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'actorUid',
+          'actorEmail',
+          'targetUid',
+          'action',
+          'detail',
+          'createdAt'
+        ])
+        && data.actorUid is string
+        && data.actorUid == request.auth.uid
+        && isValidId(data.actorUid)
+        && data.actorEmail is string
+        && data.actorEmail.size() >= 3
+        && data.actorEmail.size() <= 160
+        && request.auth.token.email is string
+        && data.actorEmail.lower() == request.auth.token.email.lower()
+        && data.targetUid is string
+        && isValidId(data.targetUid)
+        && data.action is string
+        && data.action.size() >= 1
+        && data.action.size() <= 32
+        && data.action in allowedAuditActions()
+        && data.detail is string
+        && data.detail.size() >= 1
+        && data.detail.size() <= 240
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // --- Lean Update Helpers (well under Firestore 1,000-expression AST limit) ---
+    function preservesImmutables(userId) {
+      return (!('uid' in resource.data) || !(resource.data.uid is string) || resource.data.uid != userId || request.resource.data.uid == resource.data.uid)
+        && (
+          ('email' in resource.data && resource.data.email is string && resource.data.email.size() >= 3 && resource.data.email.size() <= 160)
+            ? request.resource.data.email == resource.data.email
+            : (!(request.auth.token.email is string) || request.resource.data.email.lower() == request.auth.token.email.lower() || isDeveloper())
+        )
+        && (!('createdAt' in resource.data) || !(resource.data.createdAt is timestamp) || request.resource.data.createdAt == resource.data.createdAt)
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function isValidPointsBounds(basePts, nextPts) {
+      return nextPts >= basePts && nextPts <= basePts + 50000;
+    }
+
+    function isValidMatchPointsProgress() {
+      return ('points' in resource.data && resource.data.points is number && resource.data.points >= 0)
+        ? isValidPointsBounds(int(resource.data.points), request.resource.data.points)
+        : (
+          ('points' in resource.data && resource.data.points is string && resource.data.points.trim().matches('^[0-9]{1,9}$'))
+            ? isValidPointsBounds(int(resource.data.points.trim()), request.resource.data.points)
+            : request.resource.data.points <= 50000
+        );
+    }
+
+    function isValidMatchBadgesProgress() {
+      return !('badges' in request.resource.data)
+        ? !('badges' in resource.data)
+        : (
+          (!('badges' in resource.data) || !(resource.data.badges is list) || request.resource.data.badges.hasAll(resource.data.badges) || !resource.data.badges.hasOnly(allowedBadges()))
+          && (!('normal_champion' in request.resource.data.badges) || hasBadge('normal_champion') || request.resource.data.bestWave >= 20)
+          && (!('hard_champion' in request.resource.data.badges) || hasBadge('hard_champion') || request.resource.data.bestWave >= 30 || ('bestWave' in resource.data && resource.data.bestWave >= 30))
+          && (!('crossover_01_champion' in request.resource.data.badges) || hasBadge('crossover_01_champion') || request.resource.data.bestScore >= 100 || ('bestScore' in resource.data && resource.data.bestScore >= 100))
+          && (!('christmas_champion' in request.resource.data.badges) || hasBadge('christmas_champion') || request.resource.data.bestWave >= 10)
+        );
+    }
+
+    function isValidMatchItemsProgress() {
+      return 'items' in resource.data
+        && resource.data.items is list
+        && (
+          resource.data.items == request.resource.data.items
+          || legacyRemovedSantaSword(resource.data.items, request.resource.data.items)
+        );
+    }
+
+    function isValidMatchDiff(d) {
+      return d.addedKeys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'banned',
+          'banReason',
+          'bestScore',
+          'bestWave',
+          'points',
+          'items',
+          'badges',
+          'lastSeenAt',
+          'createdAt',
+          'isOnline',
+          'playTimeSeconds',
+          'updatedAt'
+        ])
+        && d.changedKeys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'banned',
+          'banReason',
+          'bestScore',
+          'bestWave',
+          'points',
+          'items',
+          'badges',
+          'lastSeenAt',
+          'createdAt',
+          'isOnline',
+          'playTimeSeconds',
+          'updatedAt'
+        ])
+        && !d.removedKeys().hasAny([
+          'uid',
+          'email',
+          'displayName',
+          'banned',
+          'banReason',
+          'bestScore',
+          'bestWave',
+          'points',
+          'activeCharacter',
+          'unlockedCharacters',
+          'items',
+          'badges',
+          'createdAt',
+          'updatedAt'
+        ])
+        && (
+          !('uid' in d.affectedKeys())
+          || !('uid' in resource.data)
+          || !(resource.data.uid is string)
+          || resource.data.uid != request.auth.uid
+        )
+        && (!('banned' in d.affectedKeys()) || !('banned' in resource.data))
+        && (
+          !('banReason' in d.affectedKeys())
+          || (
+            (!('banReason' in resource.data) || !(resource.data.banReason is string) || resource.data.banReason.size() > 240)
+            && request.resource.data.banReason == ''
+          )
+        )
+        && (
+          !('email' in d.affectedKeys())
+          || !('email' in resource.data)
+          || !(resource.data.email is string)
+          || resource.data.email.size() < 3
+          || resource.data.email.size() > 160
+        )
+        && (
+          !('lastSeenAt' in d.affectedKeys())
+          || !('lastSeenAt' in request.resource.data)
+          || request.resource.data.lastSeenAt == request.time
+        )
+        && (!('createdAt' in d.affectedKeys()) || request.resource.data.createdAt == request.time)
+        && (
+          !('isOnline' in d.affectedKeys())
+          || !('isOnline' in resource.data)
+          || !(resource.data.isOnline is bool)
+        )
+        && (
+          !('playTimeSeconds' in d.affectedKeys())
+          || !('playTimeSeconds' in resource.data)
+          || !(resource.data.playTimeSeconds is int)
+          || resource.data.playTimeSeconds < 0
+          || resource.data.playTimeSeconds > 100000000
+        );
+    }
+
+    function isValidMatchProgressSync() {
+      return isValidMatchDiff(request.resource.data.diff(resource.data))
+        && isValidMatchPointsProgress()
+        && isValidMatchBadgesProgress()
+        && isValidMatchItemsProgress()
+        && (!('displayName' in resource.data) || !(resource.data.displayName is string) || resource.data.displayName.size() < 1 || resource.data.displayName.size() > 80 || request.resource.data.displayName == resource.data.displayName)
+        && (!('bestScore' in resource.data) || !(resource.data.bestScore is number) || resource.data.bestScore < 0 || request.resource.data.bestScore >= int(resource.data.bestScore))
+        && (!('bestWave' in resource.data) || !(resource.data.bestWave is number) || resource.data.bestWave < 1 || request.resource.data.bestWave >= int(resource.data.bestWave));
+    }
+
+    function shopPriceMap() {
+      return {
+        'steve': 0,
+        'bow_steve': 120,
+        'upgraded_steve': 200,
+        'large_steve': 280,
+        'ninja_steve': 350,
+        'santa_steve': 400,
+        'upgraded_large_steve': 550,
+        'blaster_steve': 750,
+        'golden_steve': 950,
+        'iron_golem': 1100,
+        'commander_steve': 1200,
+        'laser_steve': 1600,
+        'super_steve': 2200,
+        'titan_steve': 2500,
+        'cannon_steve': 2800,
+        'tank_steve': 3500,
+        'oioioi': 4500,
+        'upgraded_super_steve': 6500,
+        'upgraded_titan_steve': 8500
+      };
+    }
+
+    function isValidShopPrice(basePts) {
+      return request.resource.data.activeCharacter in shopPriceMap()
+        && request.resource.data.points == basePts - shopPriceMap()[request.resource.data.activeCharacter]
+        && (request.resource.data.activeCharacter != 'santa_steve' || hasBadge('christmas_champion'))
+        && (request.resource.data.activeCharacter != 'golden_steve' || hasGoldenBarItem())
+        && (request.resource.data.activeCharacter != 'titan_steve' || hasBadge('normal_champion'))
+        && (request.resource.data.activeCharacter != 'upgraded_titan_steve' || hasBadge('hard_champion'))
+        && (request.resource.data.activeCharacter != 'oioioi' || hasBadge('crossover_01_champion'));
+    }
+
+    function isValidShopPurchase() {
+      return 'unlockedCharacters' in resource.data
+        && resource.data.unlockedCharacters is list
+        && resource.data.unlockedCharacters.size() >= 1
+        && (!('activeCharacter' in resource.data) || request.resource.data.activeCharacter != resource.data.activeCharacter)
+        && !(request.resource.data.activeCharacter in resource.data.unlockedCharacters)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'points',
+          'unlockedCharacters',
+          'activeCharacter',
+          'items',
+          'updatedAt'
+        ])
+        && (
+          !('items' in resource.data)
+          ? request.resource.data.items.size() == 0
+          : (
+            request.resource.data.items == resource.data.items
+            || legacyRemovedSantaSword(resource.data.items, request.resource.data.items)
+          )
+        )
+        && 'points' in resource.data
+        && resource.data.points is number
+        && resource.data.points >= 0
+        && request.resource.data.activeCharacter in request.resource.data.unlockedCharacters
+        && request.resource.data.unlockedCharacters.hasAll(resource.data.unlockedCharacters)
+        && request.resource.data.unlockedCharacters.size() <= resource.data.unlockedCharacters.size() + 1
+        && request.resource.data.unlockedCharacters.removeAll(resource.data.unlockedCharacters).hasOnly([request.resource.data.activeCharacter])
+        && isValidShopPrice(int(resource.data.points));
+    }
+
+    function isValidConsoleCharacterClaim() {
+      return (
+          ('character' in resource.data && resource.data.character is string && request.resource.data.activeCharacter.lower() == resource.data.character.lower())
+          || ('activeCharacter' in resource.data && resource.data.activeCharacter is string && 'unlockedCharacters' in resource.data && resource.data.unlockedCharacters is list && !(resource.data.activeCharacter in resource.data.unlockedCharacters) && request.resource.data.activeCharacter.lower() == resource.data.activeCharacter.lower())
+        )
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'activeCharacter',
+          'unlockedCharacters',
+          'character',
+          'characters',
+          'points',
+          'bestScore',
+          'bestWave',
+          'displayName',
+          'items',
+          'badges',
+          'updatedAt'
+        ])
+        && request.resource.data.activeCharacter.lower().matches('^((blaster|cannon|super|santa|laser|titan|commander|tank|upgraded|upgraded[ _]large|upgraded[ _]super|upgraded[ _]titan)[ _]steve|iron[ _]golem|oioioi|alex|knight|gold|nether|zombie[ _]hunter)$')
+        && 'unlockedCharacters' in resource.data
+        && resource.data.unlockedCharacters is list
+        && request.resource.data.unlockedCharacters.hasAll(resource.data.unlockedCharacters)
+        && request.resource.data.unlockedCharacters.size() <= resource.data.unlockedCharacters.size() + 1
+        && request.resource.data.unlockedCharacters.removeAll(resource.data.unlockedCharacters).hasOnly([request.resource.data.activeCharacter])
+        && (!('items' in resource.data) || request.resource.data.items == resource.data.items || legacyRemovedSantaSword(resource.data.items, request.resource.data.items))
+        && (!('badges' in resource.data) || request.resource.data.badges == resource.data.badges)
+        && (!('banReason' in resource.data) || request.resource.data.banReason == resource.data.banReason)
+        && (!('points' in resource.data) || !(resource.data.points is number) || request.resource.data.points == int(resource.data.points))
+        && (!('bestScore' in resource.data) || !(resource.data.bestScore is number) || request.resource.data.bestScore == int(resource.data.bestScore))
+        && (!('bestWave' in resource.data) || !(resource.data.bestWave is number) || request.resource.data.bestWave == int(resource.data.bestWave))
+        && (!('displayName' in resource.data) || !(resource.data.displayName is string) || resource.data.displayName.size() < 1 || resource.data.displayName.size() > 80 || request.resource.data.displayName == resource.data.displayName);
+    }
+
+    function isValidPresenceUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'isOnline',
+          'lastSeenAt',
+          'playTimeSeconds',
+          'updatedAt'
+        ])
+        && 'isOnline' in request.resource.data
+        && request.resource.data.isOnline is bool
+        && 'lastSeenAt' in request.resource.data
+        && request.resource.data.lastSeenAt == request.time
+        && (
+          !('playTimeSeconds' in request.resource.data.diff(resource.data).affectedKeys())
+          || (
+            'playTimeSeconds' in request.resource.data
+            && request.resource.data.playTimeSeconds is int
+            && request.resource.data.playTimeSeconds >= 0
+            && request.resource.data.playTimeSeconds <= 100000000
+            && (
+              !('playTimeSeconds' in resource.data)
+              ? request.resource.data.playTimeSeconds <= 900
+              : (
+                resource.data.playTimeSeconds is number
+                && request.resource.data.playTimeSeconds >= int(resource.data.playTimeSeconds)
+                && request.resource.data.playTimeSeconds <= int(resource.data.playTimeSeconds) + 900
+              )
+            )
+          )
+        );
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      // PII isolation: only verified account owner or verified developer may read
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && (isOwner(userId) || isDeveloper());
+
+      // Only verified developers can list player accounts
+      allow list: if isDeveloper();
+
+      // New players self-register with strict defaults; developers can provision accounts
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && (!('lastSeenAt' in incoming()) || incoming().lastSeenAt is timestamp)
+        && (
+          (isOwner(userId) && isValidSelfRegistration(incoming(), userId))
+          || (
+            isValidUserAccount(incoming(), userId, true)
+            && incoming().unlockedCharacters.hasOnly(allowedCharacters())
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && isDeveloper()
+          )
+        );
+
+      // Fast, ultra-lean owner match sync (no exists() lookup, strictly scoped to match progress fields)
+      function isSimpleOwnerMatchSync(userId) {
+        return isOwner(userId)
+          && (!('banned' in existing()) || existing().banned == false)
+          && incoming().banned == false
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'points',
+            'bestScore',
+            'bestWave',
+            'badges',
+            'updatedAt'
+          ])
+          && incoming().updatedAt == request.time
+          && incoming().points is number
+          && incoming().points >= 0
+          && incoming().points <= 100000000
+          && isValidMatchPointsProgress()
+          && (
+            !('bestScore' in incoming().diff(existing()).affectedKeys())
+            || (
+              incoming().bestScore is number
+              && incoming().bestScore >= 0
+              && incoming().bestScore <= 100000000
+              && (!('bestScore' in existing()) || !(existing().bestScore is number) || existing().bestScore < 0 || incoming().bestScore >= int(existing().bestScore))
+            )
+          )
+          && (
+            !('bestWave' in incoming().diff(existing()).affectedKeys())
+            || (
+              incoming().bestWave is number
+              && incoming().bestWave >= 1
+              && incoming().bestWave <= 9999
+              && (!('bestWave' in existing()) || !(existing().bestWave is number) || existing().bestWave < 1 || incoming().bestWave >= int(existing().bestWave))
+            )
+          )
+          && (
+            !('badges' in incoming().diff(existing()).affectedKeys())
+            || (
+              incoming().badges is list
+              && incoming().badges.size() <= 10
+              && (incoming().badges.size() == 0 || incoming().badges.hasOnly(allowedBadges()))
+              && isValidMatchBadgesProgress()
+            )
+          );
+      }
+
+      // Action-based update wrapped by validation blueprint
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && (
+          isSimpleOwnerMatchSync(userId)
+          || (
+            isValidUserAccount(incoming(), userId, false)
+            && preservesImmutables(userId)
+            && (!('lastSeenAt' in incoming()) || incoming().lastSeenAt != null || ('lastSeenAt' in existing() && existing().lastSeenAt == null))
+            && (
+              // Tier 1: Verified Developer (evaluated first so owner/dev edits never hit Tier 2 edge cases)
+              (isDeveloper() && incoming().unlockedCharacters.hasOnly(allowedCharacters()))
+              || (
+                isOwner(userId)
+                && (!('banned' in existing()) || existing().banned == false)
+                && incoming().banned == false
+                && (
+                  // Tier 2a: Unbanned player switching to an already-unlocked character
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly(['activeCharacter', 'items', 'updatedAt'])
+                    && 'items' in existing()
+                    && (
+                      incoming().items == existing().items
+                      || legacyRemovedSantaSword(existing().items, incoming().items)
+                    )
+                    && 'unlockedCharacters' in existing()
+                    && existing().unlockedCharacters is list
+                    && incoming().activeCharacter in existing().unlockedCharacters
+                  )
+                  // Tier 2b: Unbanned player saving match progress or badges
+                  || isValidMatchProgressSync()
+                  // Tier 2c: Unbanned player purchasing a character from the shop (exact server-verified price)
+                  || isValidShopPurchase()
+                  // Tier 2d: Unbanned player claiming a Console-granted character
+                  || isValidConsoleCharacterClaim()
+                  // Tier 2e: Unbanned player updating own online presence, last seen timestamp, and play time
+                  || isValidPresenceUpdate()
+                )
+              )
+            )
+          )
+        );
+
+      // Preserve accounts and ban records; only bootstrapped owner can hard-delete
+      allow delete: if isValidId(userId) && isBootstrappedOwner();
+    }
+
+    // --- Collection: /developers/{devId} ---
+    match /developers/{devId} {
+      // A verified user may check their own developer status; developers may read others
+      allow get: if isVerifiedUser()
+        && isValidId(devId)
+        && (isOwner(devId) || isDeveloper());
+
+      allow list: if isDeveloper();
+
+      // Only verified developers can authorize another developer
+      allow create: if isVerifiedUser()
+        && isValidId(devId)
+        && isValidDeveloperRole(incoming(), devId)
+        && isDeveloper();
+
+      // Developer role docs are immutable (revoke and re-add instead)
+      allow update: if false;
+
+      allow delete: if isValidId(devId) && isDeveloper() && devId != request.auth.uid;
+    }
+
+    // --- Collection: /audit_logs/{logId} ---
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isDeveloper();
+
+      allow list: if isDeveloper();
+
+      // Atomic consistency invariant: target user must exist (including inside same batch)
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && isDeveloper()
+        && (
+          incoming().action in ['add_developer', 'remove_developer']
+          || existsAfter(/databases/$(database)/documents/users/$(incoming().targetUid))
+        );
+
+      // Tamper-proof audit log: never allow edits or deletion
+      allow update, delete: if false;
+    }
+  }
+}
